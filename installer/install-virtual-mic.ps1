@@ -58,9 +58,12 @@ function Get-VbCableEndpointStatus {
             continue
         }
 
-        $isVbCableAdapter = $adapter -match "VB-Audio|VBCABLE|Virtual Audio Cable"
-        $isExpectedEndpoint = $desc -match [regex]::Escape($ExpectedEndpoint)
-        if (-not ($isVbCableAdapter -and $isExpectedEndpoint)) {
+        # Match VB-Audio Virtual Cable adapter directly (survives user-renamed endpoints
+        # in mmsys.cpl) or generic VB-Audio adapter paired with the expected endpoint name
+        # (avoids false positives on VoiceMeeter adapters).
+        $isExactVbCableAdapter = $adapter -match "VB-Audio Virtual Cable|VBCABLE|Virtual Audio Cable"
+        $isNamedVbEndpoint = ($adapter -match "VB-Audio") -and ($desc -match [regex]::Escape($ExpectedEndpoint))
+        if (-not ($isExactVbCableAdapter -or $isNamedVbEndpoint)) {
             continue
         }
 
@@ -76,12 +79,6 @@ function Get-VbCableEndpointStatus {
     return $result
 }
 
-function Test-VbCableInstalled {
-    $render = Get-VbCableEndpointStatus -Direction "Render" -ExpectedEndpoint "CABLE Input"
-    $capture = Get-VbCableEndpointStatus -Direction "Capture" -ExpectedEndpoint "CABLE Output"
-    return ($render.HasActive -and $capture.HasActive)
-}
-
 if (-not $Force) {
     $renderStatus = Get-VbCableEndpointStatus -Direction "Render" -ExpectedEndpoint "CABLE Input"
     $captureStatus = Get-VbCableEndpointStatus -Direction "Capture" -ExpectedEndpoint "CABLE Output"
@@ -92,8 +89,16 @@ if (-not $Force) {
     }
 
     if ($renderStatus.HasDisabled -or $captureStatus.HasDisabled) {
-        Write-Host "VB-Audio Virtual Cable endpoint exists but is DISABLED in Windows Sound Settings." -ForegroundColor Yellow
-        Write-Host "Enable 'CABLE Input' (Playback) and 'CABLE Output' (Recording) in mmsys.cpl, or continue setup to repair the driver." -ForegroundColor Yellow
+        Write-Host "VB-Audio Virtual Cable is installed, but its audio endpoint is DISABLED in Windows Sound Settings." -ForegroundColor Yellow
+        Write-Host "Opening Windows Sound Settings (mmsys.cpl) - right-click and Enable 'CABLE Input' (Playback) and 'CABLE Output' (Recording)." -ForegroundColor Yellow
+        Write-Host "Skipping VBCABLE_Setup_x64.exe (which shows 'Remove Driver' while already installed). Re-run with -Force to launch the driver setup anyway." -ForegroundColor Yellow
+        try {
+            Start-Process -FilePath "control.exe" -ArgumentList "mmsys.cpl"
+        }
+        catch {
+            # Ignore if headless / non-interactive session cannot open Control Panel.
+        }
+        exit 0
     }
     elseif (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\VBAudioVACMME") {
         Write-Host "Detected stale VBAudioVACMME service key with no active VB-Cable audio endpoints - proceeding with clean driver setup." -ForegroundColor Cyan

@@ -107,10 +107,12 @@ begin
     if (Pos('16ch', DescLower) > 0) or (Pos('16 ch', DescLower) > 0) then
       Continue;
 
-    if ((Pos('vb-audio', AdapterLower) > 0) or
-        (Pos('vbcable', AdapterLower) > 0) or
-        (Pos('virtual audio cable', AdapterLower) > 0)) and
-       (Pos(ExpectedEndpoint, DescLower) > 0) then
+    // Match VB-Audio Virtual Cable adapter directly (survives user-renamed endpoints
+    // in mmsys.cpl) or generic VB-Audio adapter paired with the expected endpoint name.
+    if (Pos('vb-audio virtual cable', AdapterLower) > 0) or
+       (Pos('vbcable', AdapterLower) > 0) or
+       (Pos('virtual audio cable', AdapterLower) > 0) or
+       ((Pos('vb-audio', AdapterLower) > 0) and (Pos(ExpectedEndpoint, DescLower) > 0)) then
     begin
       Result := True;
       Exit;
